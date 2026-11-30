@@ -1,0 +1,286 @@
+{
+  "title": "Stream reasoning and tool activity from Copilot",
+  "repositoryRoot": "D:\\dev\\GenericLibs.Net",
+  "summary": "Add two backward-compatible stream item types to LLMLib: \u0060LLMReasoningChunk\u0060 for model reasoning text and \u0060LLMToolCallStarted\u0060 for tool calls the model starts. CopilotLib\u0027s \u0060CopilotStreamEventHandler\u0060 maps the matching GitHub Copilot SDK 1.0.34 events to them; today it drops those events. LLMLib goes to 0.4.0 and CopilotLib to 0.7.0, and both are packed into the local NuGet feed. The CodeAssistant web app can then show live \u0027Thinking\u0027 blocks and tool activity during planning, chat and implementation runs. That work is in the CodeAssistant plan, which depends on this one.",
+  "findings": [
+    "\u0060LLMStreamItem\u0060 (LLMs/LLMLib/DTO/LLMStreamItem.cs) has only \u0060LLMTextChunk\u0060 and \u0060LLMUsageUpdate\u0060.",
+    "\u0060CopilotStreamEventHandler.Handle\u0060 maps only \u0060AssistantMessageDeltaEvent\u0060, \u0060SessionErrorEvent\u0060, \u0060SessionIdleEvent\u0060 and usage credits. Every other SDK event, including reasoning and tool execution, is dropped in its \u0060default\u0060 branch.",
+    "Sessions are created with \u0060Streaming = true\u0060 (CopilotService.GetSessionAsync), so the SDK can emit delta events.",
+    "CopilotLib targets GitHub.Copilot.SDK 1.0.34 (Directory.Packages.props). The reasoning and tool event type names, expected to be assistant.reasoning_delta, assistant.reasoning and tool.execution_start, could not be checked from the workspace.",
+    "\u0060ChatBotController\u0060 (LLMLib) handles only \u0060LLMTextChunk\u0060 (\u0060if (item is LLMTextChunk)\u0060), so it already ignores new item types.",
+    "CopilotLib references LLMLib through PackageReference, with the version set centrally in Directory.Packages.props (currently LLMLib 0.3.0). LLMLib 0.4.0 must therefore be packed into \u0060local-nuget-feed\u0060 before CopilotLib can build against it.",
+    "\u0060local-nuget-feed\u0060 and \u0060nuget.config\u0060 are git-ignored. CodeAssistant restores \u0060Neph.GenericLibs.Net.*\u0060 from \u0060D:\\dev\\GenericLibs.Net\\local-nuget-feed\u0060. Publishing to nuget.org goes through manual workflow_dispatch workflows (publish-llmlib-nuget.yml, publish-copilotlib-nuget.yml).",
+    "\u0060CopilotStreamEventHandlerTests\u0060 builds events with \u0060SessionEvent.FromJson\u0060, so mapping tests can be written the same way."
+  ],
+  "phases": [
+    {
+      "name": "Stream item types",
+      "goal": "Confirm the SDK events and add the new provider-independent stream items to LLMLib.",
+      "tasks": [
+        {
+          "id": "T1.1",
+          "title": "Confirm SDK event types and add LLMLib stream items",
+          "description": "1) Inspect GitHub.Copilot.SDK 1.0.34: the GitHub.Copilot assembly or XML docs in the NuGet cache, or IntelliSense on \u0060SessionEvent\u0060 subclasses. Confirm the exact class names, JSON type strings and data properties of these events: the reasoning delta event (expected \u0060AssistantReasoningDeltaEvent\u0060, type \u0022assistant.reasoning_delta\u0022, data \u0060ReasoningId\u0060, \u0060DeltaContent\u0060); the complete reasoning event (expected \u0060AssistantReasoningEvent\u0060, \u0022assistant.reasoning\u0022, data \u0060ReasoningId\u0060, \u0060Content\u0060); and the tool execution start event (expected \u0060ToolExecutionStartEvent\u0060, \u0022tool.execution_start\u0022, data \u0060ToolCallId\u0060, \u0060ToolName\u0060). Record the confirmed names in the T1.2 code and tests. If an event does not exist, drop the matching mapping and note it in the CopilotLLMSession XML doc. 2) In LLMs/LLMLib/DTO/LLMStreamItem.cs add \u0060public sealed record LLMReasoningChunk(string Text) : LLMStreamItem;\u0060 (reasoning or thinking text the model generates while responding; display-only) and \u0060public sealed record LLMToolCallStarted(string ToolName, string? ToolCallId = null) : LLMStreamItem;\u0060 (the model started a tool call). Give both XML doc summaries in the existing style. 3) Update the \u0060ILLMSession.AskStreamingAsync\u0060 XML doc to say that \u0060LLMReasoningChunk\u0060 and \u0060LLMToolCallStarted\u0060 items may be streamed, and that consumers may ignore unknown item types. 4) Bump \u0060\u003CVersion\u003E\u0060 in LLMs/LLMLib/LLMLib.csproj to 0.4.0.",
+          "complexity": "low",
+          "status": "todo",
+          "files": [
+            "LLMs/LLMLib/DTO/LLMStreamItem.cs",
+            "LLMs/LLMLib/ILLMSession.cs",
+            "LLMs/LLMLib/LLMLib.csproj"
+          ],
+          "dependsOn": [],
+          "parallelWith": [],
+          "acceptanceCriterionIds": [
+            "AC-01",
+            "AC-02",
+            "AC-04"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Copilot mapping",
+      "goal": "Make CopilotLib emit the new items from Copilot SDK events, without breaking ordering, idle completion or usage tracking.",
+      "tasks": [
+        {
+          "id": "T2.1",
+          "title": "Map reasoning and tool-start events in CopilotStreamEventHandler",
+          "description": "In LLMs/CopilotLib/CopilotStreamEventHandler.cs add cases to the \u0060switch (evt)\u0060 in \u0060Handle\u0060, inside the existing lock and before \u0060default\u0060, using the event types confirmed in T1.1. (a) Reasoning delta: when \u0060DeltaContent\u0060 is not empty, write \u0060new LLMReasoningChunk(delta.Data.DeltaContent)\u0060 and add \u0060ReasoningId\u0060 to a private \u0060HashSet\u003Cstring\u003E _streamedReasoningIds\u0060. (b) Complete reasoning: when its \u0060ReasoningId\u0060 is not in \u0060_streamedReasoningIds\u0060 and \u0060Content\u0060 is not empty or whitespace, write \u0060new LLMReasoningChunk(Content)\u0060. Otherwise ignore it so the text is not duplicated. (c) Tool execution start: write \u0060new LLMToolCallStarted(ToolName, ToolCallId)\u0060. Keep usage-credit handling in \u0060default\u0060 working for all other events. Make sure none of the new cases swallows events that \u0060CopilotUsageTracker.GetAiCredits\u0060 needs: usage comes from assistant.usage, which stays in \u0060default\u0060. Update the \u0060CopilotLLMSession.AskStreamingAsync\u0060 summary to \u0022Streams text, reasoning, tool-call starts and reported usage...\u0022. Bump \u0060\u003CVersion\u003E\u0060 in LLMs/CopilotLib/CopilotLib.csproj to 0.7.0, and in Directory.Packages.props set \u0060Neph.GenericLibs.Net.LLMLib\u0060 to 0.4.0. LLMLib 0.4.0 must already be packed into local-nuget-feed (T3.1 step 1) before CopilotLib restores.",
+          "complexity": "medium",
+          "status": "todo",
+          "files": [
+            "LLMs/CopilotLib/CopilotStreamEventHandler.cs",
+            "LLMs/CopilotLib/CopilotLLMSession.cs",
+            "LLMs/CopilotLib/CopilotLib.csproj",
+            "Directory.Packages.props"
+          ],
+          "dependsOn": [
+            "T1.1"
+          ],
+          "parallelWith": [],
+          "acceptanceCriterionIds": [
+            "AC-01",
+            "AC-02",
+            "AC-03"
+          ]
+        },
+        {
+          "id": "T2.2",
+          "title": "Unit tests for the new mappings",
+          "description": "In LLMs/CopilotLib.Tests/CopilotStreamEventHandlerTests.cs, using the existing \u0060Event(type, json)\u0060 helper with the JSON type names confirmed in T1.1, add: (1) \u0060ReasoningDeltasAreStreamedInOrderWithText\u0060: a reasoning delta \u0027Let\u0027, a reasoning delta \u0027 me\u0027, a message delta \u0027OK\u0027, a usage event and idle produce \u0060LLMReasoningChunk(\u0022Let\u0022)\u0060, \u0060LLMReasoningChunk(\u0022 me\u0022)\u0060, \u0060LLMTextChunk(\u0022OK\u0022)\u0060, then \u0060LLMUsageUpdate\u0060, and the reader completes. (2) \u0060CompleteReasoningIsEmittedOnlyWhenNotStreamed\u0060: a complete reasoning event for id r1 with no deltas produces one \u0060LLMReasoningChunk\u0060 with its content; a complete reasoning event for id r2 that already had deltas produces no extra item. (3) \u0060ToolExecutionStartIsStreamed\u0060: a tool.execution_start event with toolName \u0027submit_plan\u0027 and toolCallId \u0027c1\u0027 produces \u0060LLMToolCallStarted(\u0022submit_plan\u0022, \u0022c1\u0022)\u0060. (4) Empty reasoning deltas produce no item. Keep all existing tests passing unchanged.",
+          "complexity": "low",
+          "status": "todo",
+          "files": [
+            "LLMs/CopilotLib.Tests/CopilotStreamEventHandlerTests.cs"
+          ],
+          "dependsOn": [
+            "T2.1"
+          ],
+          "parallelWith": [],
+          "acceptanceCriterionIds": [
+            "AC-01",
+            "AC-02",
+            "AC-03"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Packaging",
+      "goal": "Make LLMLib 0.4.0 and CopilotLib 0.7.0 available to CodeAssistant through the local feed.",
+      "tasks": [
+        {
+          "id": "T3.1",
+          "title": "Pack LLMLib 0.4.0 and CopilotLib 0.7.0 into the local feed",
+          "description": "From the repository root, in this order: 1) \u0060dotnet pack LLMs/LLMLib/LLMLib.csproj -c Release -o local-nuget-feed\u0060. 2) Clear the cached copy if one exists (\u0060dotnet nuget locals global-packages --list\u0060, then delete only the \u0060neph.genericlibs.net.llmlib/0.4.0\u0060 folder if it is stale). 3) \u0060dotnet pack LLMs/CopilotLib/CopilotLib.csproj -c Release -o local-nuget-feed\u0060. Check that local-nuget-feed contains Neph.GenericLibs.Net.LLMLib.0.4.0.nupkg and Neph.GenericLibs.Net.CopilotLib.0.7.0.nupkg, and that the CopilotLib nuspec depends on LLMLib \u003E= 0.4.0. The CodeAssistant plan (task T1.1 there) depends on this task. Publishing to nuget.org with the publish-llmlib-nuget and publish-copilotlib-nuget workflows is a separate manual step; see further considerations.",
+          "complexity": "low",
+          "status": "todo",
+          "files": [
+            "LLMs/LLMLib/LLMLib.csproj",
+            "LLMs/CopilotLib/CopilotLib.csproj"
+          ],
+          "dependsOn": [
+            "T2.1",
+            "T2.2"
+          ],
+          "parallelWith": [],
+          "acceptanceCriterionIds": [
+            "AC-04"
+          ]
+        }
+      ]
+    }
+  ],
+  "acceptanceCriteria": [
+    {
+      "id": "AC-01",
+      "description": "Given a Copilot session with streaming enabled, when the SDK emits reasoning delta events (or a complete reasoning event without deltas) during a response, then AskStreamingAsync yields LLMReasoningChunk items with that text, in order with text and usage items, and never duplicates streamed reasoning.",
+      "tests": [
+        {
+          "id": "AT-01.1",
+          "kind": "unit",
+          "description": "Run the ReasoningDeltasAreStreamedInOrderWithText and CompleteReasoningIsEmittedOnlyWhenNotStreamed tests.",
+          "howToRun": "dotnet test LLMs/CopilotLib.Tests --filter \u0022FullyQualifiedName~CopilotStreamEventHandlerTests\u0022",
+          "expectedResult": "Both tests pass. Reasoning chunks appear in the expected order, and completed reasoning that was already streamed is not repeated."
+        }
+      ]
+    },
+    {
+      "id": "AC-02",
+      "description": "Given a Copilot session, when the SDK reports a tool execution start, then AskStreamingAsync yields an LLMToolCallStarted item with the tool name and call id.",
+      "tests": [
+        {
+          "id": "AT-02.1",
+          "kind": "unit",
+          "description": "Run the ToolExecutionStartIsStreamed test.",
+          "howToRun": "dotnet test LLMs/CopilotLib.Tests --filter \u0022FullyQualifiedName~ToolExecutionStartIsStreamed\u0022",
+          "expectedResult": "The test passes and the item equals LLMToolCallStarted(\u0022submit_plan\u0022, \u0022c1\u0022)."
+        }
+      ]
+    },
+    {
+      "id": "AC-03",
+      "description": "Given existing consumers that only handle LLMTextChunk and LLMUsageUpdate (ChatBotController, the existing tests), when the new items are streamed, then their behavior does not change: idle completion, error completion and usage totals stay the same.",
+      "tests": [
+        {
+          "id": "AT-03.1",
+          "kind": "unit",
+          "description": "Run the whole CopilotLib test project, including the existing ordering, idle, error and concurrency tests.",
+          "howToRun": "dotnet test LLMs/CopilotLib.Tests",
+          "expectedResult": "All tests pass, both old and new. Integration tests that need a token may be skipped as before."
+        },
+        {
+          "id": "AT-03.2",
+          "kind": "integration",
+          "description": "Build the whole solution.",
+          "howToRun": "dotnet build GenericLibs.Net.slnx -c Release",
+          "expectedResult": "The build succeeds with no new warnings."
+        }
+      ]
+    },
+    {
+      "id": "AC-04",
+      "description": "Given the local feed, when CodeAssistant restores, then Neph.GenericLibs.Net.LLMLib 0.4.0 and Neph.GenericLibs.Net.CopilotLib 0.7.0 (depending on LLMLib \u003E= 0.4.0) are available.",
+      "tests": [
+        {
+          "id": "AT-04.1",
+          "kind": "manual",
+          "description": "List the local feed and look at the CopilotLib package\u0027s nuspec dependencies.",
+          "howToRun": "Get-ChildItem local-nuget-feed\\Neph.GenericLibs.Net.LLMLib.0.4.0.nupkg, local-nuget-feed\\Neph.GenericLibs.Net.CopilotLib.0.7.0.nupkg; open the CopilotLib .nupkg (zip) and read its .nuspec",
+          "expectedResult": "Both packages exist, and the CopilotLib nuspec lists Neph.GenericLibs.Net.LLMLib version 0.4.0 as a dependency."
+        }
+      ]
+    }
+  ],
+  "relevantFiles": [
+    {
+      "path": "LLMs/LLMLib/DTO/LLMStreamItem.cs",
+      "change": "modify",
+      "purpose": "Add LLMReasoningChunk and LLMToolCallStarted records."
+    },
+    {
+      "path": "LLMs/LLMLib/ILLMSession.cs",
+      "change": "modify",
+      "purpose": "Document the new stream items on AskStreamingAsync."
+    },
+    {
+      "path": "LLMs/LLMLib/LLMLib.csproj",
+      "change": "modify",
+      "purpose": "Bump the version to 0.4.0."
+    },
+    {
+      "path": "LLMs/CopilotLib/CopilotStreamEventHandler.cs",
+      "change": "modify",
+      "purpose": "Map the SDK reasoning and tool-start events to the new items."
+    },
+    {
+      "path": "LLMs/CopilotLib/CopilotLLMSession.cs",
+      "change": "modify",
+      "purpose": "Update the AskStreamingAsync doc."
+    },
+    {
+      "path": "LLMs/CopilotLib/CopilotLib.csproj",
+      "change": "modify",
+      "purpose": "Bump the version to 0.7.0."
+    },
+    {
+      "path": "Directory.Packages.props",
+      "change": "modify",
+      "purpose": "Point LLMLib to 0.4.0 for CopilotLib."
+    },
+    {
+      "path": "LLMs/CopilotLib.Tests/CopilotStreamEventHandlerTests.cs",
+      "change": "modify",
+      "purpose": "Unit tests for the new mappings."
+    },
+    {
+      "path": "LLMs/LLMLib/Controllers/ChatBotController.cs",
+      "change": "reference",
+      "purpose": "An existing consumer that must keep ignoring the new items."
+    },
+    {
+      "path": "LLMs/CopilotLib/CopilotService.cs",
+      "change": "reference",
+      "purpose": "Confirms that sessions are created with Streaming = true."
+    },
+    {
+      "path": ".github/workflows/publish-llmlib-nuget.yml",
+      "change": "reference",
+      "purpose": "Manual nuget.org publish for LLMLib."
+    },
+    {
+      "path": ".github/workflows/publish-copilotlib-nuget.yml",
+      "change": "reference",
+      "purpose": "Manual nuget.org publish for CopilotLib."
+    }
+  ],
+  "decisions": [
+    "Reasoning and tool activity are new \u0060LLMStreamItem\u0060 records. This is additive and backward compatible; consumers that switch on item type ignore them.",
+    "\u0060LLMReasoningChunk(string Text)\u0060 carries reasoning delta text. If the SDK sends a complete reasoning message with no deltas for that reasoning id, its full content is emitted once as an \u0060LLMReasoningChunk\u0060, so models that don\u0027t stream reasoning still show something.",
+    "\u0060LLMToolCallStarted(string ToolName, string? ToolCallId = null)\u0060 is emitted when the SDK reports that a tool execution has started.",
+    "Version bumps: LLMLib 0.3.0 \u2192 0.4.0 and CopilotLib 0.6.0 \u2192 0.7.0 (minor, additive), with Directory.Packages.props updated to LLMLib 0.4.0.",
+    "Ordering is preserved: the new items go through the same channel, under the same lock, as text and usage."
+  ],
+  "outOfScope": [
+    "Streaming the tool-call argument JSON or progress while the model writes it, unless SDK 1.0.34 exposes a dedicated event (see further considerations).",
+    "OpenAILib support for the new items.",
+    "Changing ChatBotController to stream reasoning to HTTP clients.",
+    "Publishing to nuget.org (a manual workflow_dispatch step)."
+  ],
+  "furtherConsiderations": [
+    "If SDK 1.0.34 exposes a response-progress event while the model generates tool arguments (for example a streaming delta with total response size), a later \u0060LLMResponseProgress\u0060 item could show progress such as \u0027writing plan\u2026 12 KB\u0027 during Design.",
+    "CodeAssistant\u0027s GitHub publish workflow restores packages from nuget.org. Run the publish-llmlib-nuget and publish-copilotlib-nuget workflows (LLMLib first) before tagging a CodeAssistant release that uses these versions.",
+    "Reasoning text availability depends on the model and provider. Some models return only encrypted or summarized reasoning, which leaves the Thinking block empty for them."
+  ],
+  "costs": {
+    "planning": {
+      "total": 2.0620170,
+      "phases": [
+        {
+          "phase": "discovery",
+          "cost": 0.8330252
+        },
+        {
+          "phase": "alignment",
+          "cost": 0.1645186
+        },
+        {
+          "phase": "design",
+          "cost": 1.0644732
+        },
+        {
+          "phase": "refinement",
+          "cost": 0
+        }
+      ],
+      "model": "claude-opus-5.5",
+      "reasoningEffort": "high",
+      "shared": true,
+      "sharedWith": [
+        "D:\\dev\\CodeAssistant"
+      ],
+      "completedAt": "2026-11-30T17:29:54.1114877+01:00"
+    },
+    "implementation": []
+  }
+}
