@@ -94,7 +94,7 @@
           "title": "Pack LLMLib 0.4.0 and CopilotLib 0.7.0 into the local feed",
           "description": "From the repository root, in this order: 1) \u0060dotnet pack LLMs/LLMLib/LLMLib.csproj -c Release -o local-nuget-feed\u0060. 2) Clear the cached copy if one exists (\u0060dotnet nuget locals global-packages --list\u0060, then delete only the \u0060neph.genericlibs.net.llmlib/0.4.0\u0060 folder if it is stale). 3) \u0060dotnet pack LLMs/CopilotLib/CopilotLib.csproj -c Release -o local-nuget-feed\u0060. Check that local-nuget-feed contains Neph.GenericLibs.Net.LLMLib.0.4.0.nupkg and Neph.GenericLibs.Net.CopilotLib.0.7.0.nupkg, and that the CopilotLib nuspec depends on LLMLib \u003E= 0.4.0. The CodeAssistant plan (task T1.1 there) depends on this task. Publishing to nuget.org with the publish-llmlib-nuget and publish-copilotlib-nuget workflows is a separate manual step; see further considerations.",
           "complexity": "low",
-          "status": "todo",
+          "status": "done",
           "files": [
             "LLMs/LLMLib/LLMLib.csproj",
             "LLMs/CopilotLib/CopilotLib.csproj"
@@ -286,7 +286,7 @@
         "startedAt": "2026-11-30T16:30:30.0752643+00:00",
         "finishedAt": null,
         "outcome": "inProgress",
-        "total": 0.6265680,
+        "total": 0.7395705,
         "sessions": [
           {
             "agentId": "orchestrator",
@@ -294,7 +294,7 @@
             "taskIds": [],
             "model": "claude-opus-5.5",
             "reasoningEffort": "high",
-            "cost": 0.1786048
+            "cost": 0.2046474
           },
           {
             "agentId": "impl-1",
@@ -355,6 +355,26 @@
             "model": "claude-sonnet-5.5",
             "reasoningEffort": "medium",
             "cost": 0.0289263
+          },
+          {
+            "agentId": "impl-7",
+            "role": "implementer",
+            "taskIds": [
+              "T3.1"
+            ],
+            "model": "claude-sonnet-5.5",
+            "reasoningEffort": "medium",
+            "cost": 0.0476964
+          },
+          {
+            "agentId": "review-8",
+            "role": "reviewer",
+            "taskIds": [
+              "T3.1"
+            ],
+            "model": "claude-sonnet-5.5",
+            "reasoningEffort": "medium",
+            "cost": 0.0392635
           }
         ]
       }
