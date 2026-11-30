@@ -18,7 +18,7 @@ namespace LLMLib
 	{
 		string SessionId { get; }
 
-		/// <summary>Sends a prompt on this session and streams <see cref="LLMTextChunk"/> items as text is generated, and an <see cref="LLMUsageUpdate"/> each time the provider reports usage.</summary>
+		/// <summary>Sends a prompt on this session and streams <see cref="LLMTextChunk"/> items as text is generated, and an <see cref="LLMUsageUpdate"/> each time the provider reports usage. <see cref="LLMReasoningChunk"/> and <see cref="LLMToolCallStarted"/> items may also be streamed. Consumers may ignore unknown item types.</summary>
 		IAsyncEnumerable<LLMStreamItem> AskStreamingAsync(string prompt, IReadOnlyList<ChatAttachment>? attachments = null, CancellationToken cancellationToken = default);
 
 		/// <summary>Total cost of this session in US dollars, including turns made before it was resumed.</summary>

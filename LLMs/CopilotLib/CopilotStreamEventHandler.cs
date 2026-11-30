@@ -12,6 +12,7 @@ namespace CopilotLib
 		private readonly TimeSpan _idleGracePeriod;
 		private readonly CancellationTokenSource _idleCancellation = new();
 		private readonly Channel<LLMStreamItem> _channel = Channel.CreateUnbounded<LLMStreamItem>();
+		private readonly HashSet<string> _streamedReasoningIds = [];
 		private bool _idle;
 		private bool _completed;
 
@@ -44,6 +45,23 @@ namespace CopilotLib
 					case SessionIdleEvent when !_idle:
 						_idle = true;
 						_ = CompleteAfterIdleAsync();
+						break;
+					case AssistantReasoningDeltaEvent reasoningDelta:
+						if (!string.IsNullOrEmpty(reasoningDelta.Data.DeltaContent))
+						{
+							_streamedReasoningIds.Add(reasoningDelta.Data.ReasoningId);
+							_channel.Writer.TryWrite(new LLMReasoningChunk(reasoningDelta.Data.DeltaContent));
+						}
+						break;
+					case AssistantReasoningEvent reasoning:
+						if (!_streamedReasoningIds.Contains(reasoning.Data.ReasoningId)
+							&& !string.IsNullOrWhiteSpace(reasoning.Data.Content))
+						{
+							_channel.Writer.TryWrite(new LLMReasoningChunk(reasoning.Data.Content));
+						}
+						break;
+					case ToolExecutionStartEvent toolStart:
+						_channel.Writer.TryWrite(new LLMToolCallStarted(toolStart.Data.ToolName, toolStart.Data.ToolCallId));
 						break;
 					default:
 						if (CopilotUsageTracker.GetAiCredits(evt) is decimal credits)
