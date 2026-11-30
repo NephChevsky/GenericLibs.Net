@@ -22,7 +22,7 @@
           "title": "Confirm SDK event types and add LLMLib stream items",
           "description": "1) Inspect GitHub.Copilot.SDK 1.0.34: the GitHub.Copilot assembly or XML docs in the NuGet cache, or IntelliSense on \u0060SessionEvent\u0060 subclasses. Confirm the exact class names, JSON type strings and data properties of these events: the reasoning delta event (expected \u0060AssistantReasoningDeltaEvent\u0060, type \u0022assistant.reasoning_delta\u0022, data \u0060ReasoningId\u0060, \u0060DeltaContent\u0060); the complete reasoning event (expected \u0060AssistantReasoningEvent\u0060, \u0022assistant.reasoning\u0022, data \u0060ReasoningId\u0060, \u0060Content\u0060); and the tool execution start event (expected \u0060ToolExecutionStartEvent\u0060, \u0022tool.execution_start\u0022, data \u0060ToolCallId\u0060, \u0060ToolName\u0060). Record the confirmed names in the T1.2 code and tests. If an event does not exist, drop the matching mapping and note it in the CopilotLLMSession XML doc. 2) In LLMs/LLMLib/DTO/LLMStreamItem.cs add \u0060public sealed record LLMReasoningChunk(string Text) : LLMStreamItem;\u0060 (reasoning or thinking text the model generates while responding; display-only) and \u0060public sealed record LLMToolCallStarted(string ToolName, string? ToolCallId = null) : LLMStreamItem;\u0060 (the model started a tool call). Give both XML doc summaries in the existing style. 3) Update the \u0060ILLMSession.AskStreamingAsync\u0060 XML doc to say that \u0060LLMReasoningChunk\u0060 and \u0060LLMToolCallStarted\u0060 items may be streamed, and that consumers may ignore unknown item types. 4) Bump \u0060\u003CVersion\u003E\u0060 in LLMs/LLMLib/LLMLib.csproj to 0.4.0.",
           "complexity": "low",
-          "status": "todo",
+          "status": "done",
           "files": [
             "LLMs/LLMLib/DTO/LLMStreamItem.cs",
             "LLMs/LLMLib/ILLMSession.cs",
@@ -281,6 +281,43 @@
       ],
       "completedAt": "2026-11-30T17:29:54.1114877+01:00"
     },
-    "implementation": []
+    "implementation": [
+      {
+        "startedAt": "2026-11-30T16:30:30.0752643+00:00",
+        "finishedAt": null,
+        "outcome": "inProgress",
+        "total": 0.3128827,
+        "sessions": [
+          {
+            "agentId": "orchestrator",
+            "role": "orchestrator",
+            "taskIds": [],
+            "model": "claude-opus-5.5",
+            "reasoningEffort": "high",
+            "cost": 0.1213654
+          },
+          {
+            "agentId": "impl-1",
+            "role": "implementer",
+            "taskIds": [
+              "T1.1"
+            ],
+            "model": "claude-sonnet-5.5",
+            "reasoningEffort": "medium",
+            "cost": 0.1485262
+          },
+          {
+            "agentId": "review-2",
+            "role": "reviewer",
+            "taskIds": [
+              "T1.1"
+            ],
+            "model": "claude-sonnet-5.5",
+            "reasoningEffort": "medium",
+            "cost": 0.0429911
+          }
+        ]
+      }
+    ]
   }
 }
