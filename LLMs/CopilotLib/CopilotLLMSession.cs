@@ -26,7 +26,7 @@ namespace CopilotLib
 		/// <summary>Reported session cost in US dollars; it may be an incomplete subtotal when billing is unavailable.</summary>
 		public decimal SessionCost => _usage.SessionCost;
 
-		/// <summary>Streams text and reported usage; events arriving more than two seconds after idle are not included.</summary>
+		/// <summary>Streams text, reasoning, tool-call starts and reported usage; events arriving more than two seconds after idle are not included.</summary>
 		public async IAsyncEnumerable<LLMStreamItem> AskStreamingAsync(string prompt, IReadOnlyList<ChatAttachment>? attachments = null, [EnumeratorCancellation] CancellationToken cancellationToken = default)
 		{
 			await _responseLock.WaitAsync(cancellationToken);

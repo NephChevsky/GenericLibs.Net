@@ -47,7 +47,7 @@
           "title": "Map reasoning and tool-start events in CopilotStreamEventHandler",
           "description": "In LLMs/CopilotLib/CopilotStreamEventHandler.cs add cases to the \u0060switch (evt)\u0060 in \u0060Handle\u0060, inside the existing lock and before \u0060default\u0060, using the event types confirmed in T1.1. (a) Reasoning delta: when \u0060DeltaContent\u0060 is not empty, write \u0060new LLMReasoningChunk(delta.Data.DeltaContent)\u0060 and add \u0060ReasoningId\u0060 to a private \u0060HashSet\u003Cstring\u003E _streamedReasoningIds\u0060. (b) Complete reasoning: when its \u0060ReasoningId\u0060 is not in \u0060_streamedReasoningIds\u0060 and \u0060Content\u0060 is not empty or whitespace, write \u0060new LLMReasoningChunk(Content)\u0060. Otherwise ignore it so the text is not duplicated. (c) Tool execution start: write \u0060new LLMToolCallStarted(ToolName, ToolCallId)\u0060. Keep usage-credit handling in \u0060default\u0060 working for all other events. Make sure none of the new cases swallows events that \u0060CopilotUsageTracker.GetAiCredits\u0060 needs: usage comes from assistant.usage, which stays in \u0060default\u0060. Update the \u0060CopilotLLMSession.AskStreamingAsync\u0060 summary to \u0022Streams text, reasoning, tool-call starts and reported usage...\u0022. Bump \u0060\u003CVersion\u003E\u0060 in LLMs/CopilotLib/CopilotLib.csproj to 0.7.0, and in Directory.Packages.props set \u0060Neph.GenericLibs.Net.LLMLib\u0060 to 0.4.0. LLMLib 0.4.0 must already be packed into local-nuget-feed (T3.1 step 1) before CopilotLib restores.",
           "complexity": "medium",
-          "status": "todo",
+          "status": "done",
           "files": [
             "LLMs/CopilotLib/CopilotStreamEventHandler.cs",
             "LLMs/CopilotLib/CopilotLLMSession.cs",
@@ -286,7 +286,7 @@
         "startedAt": "2026-11-30T16:30:30.0752643+00:00",
         "finishedAt": null,
         "outcome": "inProgress",
-        "total": 0.3128827,
+        "total": 0.4772325,
         "sessions": [
           {
             "agentId": "orchestrator",
@@ -294,7 +294,7 @@
             "taskIds": [],
             "model": "claude-opus-5.5",
             "reasoningEffort": "high",
-            "cost": 0.1213654
+            "cost": 0.1581586
           },
           {
             "agentId": "impl-1",
@@ -315,6 +315,26 @@
             "model": "claude-sonnet-5.5",
             "reasoningEffort": "medium",
             "cost": 0.0429911
+          },
+          {
+            "agentId": "impl-3",
+            "role": "implementer",
+            "taskIds": [
+              "T2.1"
+            ],
+            "model": "claude-sonnet-5.5",
+            "reasoningEffort": "medium",
+            "cost": 0.0807449
+          },
+          {
+            "agentId": "review-4",
+            "role": "reviewer",
+            "taskIds": [
+              "T2.1"
+            ],
+            "model": "claude-sonnet-5.5",
+            "reasoningEffort": "medium",
+            "cost": 0.0468117
           }
         ]
       }
