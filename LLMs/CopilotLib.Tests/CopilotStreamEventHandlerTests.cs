@@ -72,6 +72,56 @@ namespace CopilotLib.Tests
 			Assert.Equal(1m, tracker.SessionCost);
 		}
 
+		[Fact]
+		public async Task ReasoningDeltasAreStreamedInOrderWithText()
+		{
+			using CopilotStreamEventHandler handler = new(new CopilotUsageTracker(0m), TimeSpan.FromMilliseconds(20));
+			handler.Handle(Event("assistant.reasoning_delta", "{\"reasoningId\":\"r1\",\"deltaContent\":\"Let\"}"));
+			handler.Handle(Event("assistant.reasoning_delta", "{\"reasoningId\":\"r1\",\"deltaContent\":\" me\"}"));
+			handler.Handle(Event("assistant.message_delta", "{\"messageId\":\"m1\",\"deltaContent\":\"OK\"}"));
+			handler.Handle(Event("assistant.usage", "{\"model\":\"test-model\",\"copilotUsage\":{\"totalNanoAiu\":5000000000}}"));
+			handler.Handle(Event("session.idle", "{}"));
+			Assert.Equal(new LLMReasoningChunk("Let"), await handler.Reader.ReadAsync());
+			Assert.Equal(new LLMReasoningChunk(" me"), await handler.Reader.ReadAsync());
+			Assert.Equal(new LLMTextChunk("OK"), await handler.Reader.ReadAsync());
+			Assert.IsType<LLMUsageUpdate>(await handler.Reader.ReadAsync());
+			await handler.Reader.Completion.WaitAsync(TimeSpan.FromSeconds(2));
+		}
+
+		[Fact]
+		public async Task CompleteReasoningIsEmittedOnlyWhenNotStreamed()
+		{
+			using CopilotStreamEventHandler handler = new(new CopilotUsageTracker(0m), TimeSpan.FromMilliseconds(20));
+			handler.Handle(Event("assistant.reasoning", "{\"reasoningId\":\"r1\",\"content\":\"Full thought\"}"));
+			handler.Handle(Event("assistant.reasoning_delta", "{\"reasoningId\":\"r2\",\"deltaContent\":\"Streamed\"}"));
+			handler.Handle(Event("assistant.reasoning", "{\"reasoningId\":\"r2\",\"content\":\"Streamed\"}"));
+			handler.Handle(Event("session.idle", "{}"));
+			Assert.Equal(new LLMReasoningChunk("Full thought"), await handler.Reader.ReadAsync());
+			Assert.Equal(new LLMReasoningChunk("Streamed"), await handler.Reader.ReadAsync());
+			await handler.Reader.Completion.WaitAsync(TimeSpan.FromSeconds(2));
+			Assert.False(handler.Reader.TryRead(out _));
+		}
+
+		[Fact]
+		public async Task ToolExecutionStartIsStreamed()
+		{
+			using CopilotStreamEventHandler handler = new(new CopilotUsageTracker(0m), TimeSpan.FromMilliseconds(20));
+			handler.Handle(Event("tool.execution_start", "{\"toolCallId\":\"c1\",\"toolName\":\"submit_plan\"}"));
+			handler.Handle(Event("session.idle", "{}"));
+			Assert.Equal(new LLMToolCallStarted("submit_plan", "c1"), await handler.Reader.ReadAsync());
+			await handler.Reader.Completion.WaitAsync(TimeSpan.FromSeconds(2));
+		}
+
+		[Fact]
+		public async Task EmptyReasoningDeltasProduceNoItem()
+		{
+			using CopilotStreamEventHandler handler = new(new CopilotUsageTracker(0m), TimeSpan.FromMilliseconds(20));
+			handler.Handle(Event("assistant.reasoning_delta", "{\"reasoningId\":\"r1\",\"deltaContent\":\"\"}"));
+			handler.Handle(Event("session.idle", "{}"));
+			await handler.Reader.Completion.WaitAsync(TimeSpan.FromSeconds(2));
+			Assert.False(handler.Reader.TryRead(out _));
+		}
+
 		private static SessionEvent Event(string type, string data)
 		{
 			return SessionEvent.FromJson($"{{\"type\":\"{type}\",\"id\":\"00000000-0000-0000-0000-000000000001\",\"timestamp\":\"2026-01-01T00:00:00Z\",\"data\":{data}}}");
