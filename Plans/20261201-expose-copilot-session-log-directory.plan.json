@@ -1,0 +1,247 @@
+{
+  "title": "Expose Copilot session log directory",
+  "repositoryRoot": "D:\\dev\\GenericLibs.Net",
+  "summary": "Add a provider-agnostic way to find where a session\u0027s logs are stored on disk. \u0060ILLMService\u0060 gets a default-implemented \u0060string? GetSessionLogDirectory(string sessionId)\u0060 that returns null. \u0060CopilotService\u0060 overrides it to return \u0060\u003CBaseDirectory\u003E/session-state/\u003CsessionId\u003E\u0060 when that folder exists. The change is additive and non-breaking: LLMLib goes 0.4.0 \u2192 0.4.1 and CopilotLib 0.7.0 \u2192 0.7.1, and both are packed into \u0060local-nuget-feed\u0060. The CodeAssistant report agent depends on this to read the Copilot session logs of a run\u0027s agents and of the planning session; that work is in the CodeAssistant plan.",
+  "findings": [
+    "\u0060ILLMService\u0060 (LLMs/LLMLib/ILLMService.cs) has CreateSessionAsync, OpenSessionAsync, GetSessionsAsync and DeleteSessionAsync, but no way to locate a session\u0027s stored data.",
+    "\u0060CopilotService\u0060 sets \u0060CopilotClientOptions.BaseDirectory\u0060 to \u0060AppContext.BaseDirectory/Copilot\u0060. The Copilot runtime stores each session under \u0060\u003CBaseDirectory\u003E/session-state/\u003CsessionId\u003E/\u0060 (events.jsonl and other files); this was observed with the planner\u0027s own session folder \u0060.../Copilot/session-state/\u003Cguid\u003E/files\u0060.",
+    "\u0060CopilotService\u0060 is the only \u0060ILLMService\u0060 implementation in this repository; \u0060OpenAIService\u0060 implements \u0060IOpenAIService\u0060. CodeAssistant test fakes also implement \u0060ILLMService\u0060, so a default interface member keeps them compiling.",
+    "CopilotLib references LLMLib through PackageReference, with the version set centrally in Directory.Packages.props (currently LLMLib 0.4.0). LLMLib 0.4.1 must therefore be packed into \u0060local-nuget-feed\u0060 before CopilotLib can restore it.",
+    "CopilotLib.Tests has \u0060InternalsVisibleTo\u0060, so an internal static path helper can be unit-tested with temporary directories.",
+    "Versioning rule from the user: 0.x.y, where x is for breaking changes and y for non-breaking changes."
+  ],
+  "phases": [
+    {
+      "name": "LLMLib API",
+      "goal": "Expose a session log directory lookup on the provider-agnostic interface.",
+      "tasks": [
+        {
+          "id": "T1.1",
+          "title": "Add GetSessionLogDirectory to ILLMService",
+          "description": "In LLMs/LLMLib/ILLMService.cs, add a default interface member: \u0060string? GetSessionLogDirectory(string sessionId) =\u003E null;\u0060. Its XML doc: \u0027Absolute path of the directory where the provider stores this session\u0027s logs (events, transcripts), or null when the provider does not keep logs on disk or the session has none. Callers must treat the content as untrusted data.\u0027 Bump \u0060\u003CVersion\u003E\u0060 in LLMs/LLMLib/LLMLib.csproj from 0.4.0 to 0.4.1. In Directory.Packages.props, set Neph.GenericLibs.Net.LLMLib to 0.4.1.",
+          "complexity": "low",
+          "status": "todo",
+          "files": [
+            "LLMs/LLMLib/ILLMService.cs",
+            "LLMs/LLMLib/LLMLib.csproj",
+            "Directory.Packages.props"
+          ],
+          "dependsOn": [],
+          "parallelWith": [],
+          "acceptanceCriterionIds": [
+            "AC-01",
+            "AC-03"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "CopilotLib implementation",
+      "goal": "Return the Copilot runtime session-state folder for a session.",
+      "tasks": [
+        {
+          "id": "T2.1",
+          "title": "Implement GetSessionLogDirectory in CopilotService",
+          "description": "In CopilotService:\n- Keep the computed \u0060baseDirectory\u0060 (\u0060AppContext.BaseDirectory/Copilot\u0060) in a private readonly field.\n- Add \u0060internal static string? ResolveSessionLogDirectory(string baseDirectory, string sessionId)\u0060. It returns null when sessionId is null or whitespace, contains invalid file-name characters or a directory separator, or is \u0060.\u0060 or \u0060..\u0060. Otherwise it combines \u0060baseDirectory/session-state/sessionId\u0060, checks that the resulting full path stays directly under \u0060baseDirectory/session-state\u0060 (the same separator/prefix check as elsewhere), and returns the full path only if \u0060Directory.Exists\u0060, else null.\n- Implement \u0060public string? GetSessionLogDirectory(string sessionId) =\u003E ResolveSessionLogDirectory(_baseDirectory, sessionId);\u0060.\n- Bump \u0060\u003CVersion\u003E\u0060 in CopilotLib.csproj from 0.7.0 to 0.7.1.",
+          "complexity": "low",
+          "status": "todo",
+          "files": [
+            "LLMs/CopilotLib/CopilotService.cs",
+            "LLMs/CopilotLib/CopilotLib.csproj"
+          ],
+          "dependsOn": [
+            "T1.1"
+          ],
+          "parallelWith": [],
+          "acceptanceCriterionIds": [
+            "AC-02",
+            "AC-03"
+          ]
+        },
+        {
+          "id": "T2.2",
+          "title": "Unit tests for session log directory resolution",
+          "description": "Add \u0060CopilotSessionLogDirectoryTests.cs\u0060 in LLMs/CopilotLib.Tests, using a temporary base directory deleted at the end:\n- (a) an existing \u0060session-state/\u003Cid\u003E\u0060 folder returns its full path;\n- (b) an unknown id returns null;\n- (c) the ids \u0060..\u0060, \u0060../x\u0060, \u0060a/b\u0060, \u0060a\\\\b\u0060, empty and whitespace return null, even when a matching folder exists outside session-state.",
+          "complexity": "low",
+          "status": "todo",
+          "files": [
+            "LLMs/CopilotLib.Tests/CopilotSessionLogDirectoryTests.cs"
+          ],
+          "dependsOn": [
+            "T2.1"
+          ],
+          "parallelWith": [],
+          "acceptanceCriterionIds": [
+            "AC-02"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Packaging",
+      "goal": "Make the new versions available to CodeAssistant.",
+      "tasks": [
+        {
+          "id": "T3.1",
+          "title": "Pack LLMLib 0.4.1 and CopilotLib 0.7.1 into the local feed",
+          "description": "Run in this order, because CopilotLib restores LLMLib 0.4.1 from the feed:\n1. \u0060dotnet pack LLMs/LLMLib/LLMLib.csproj -c Release -o local-nuget-feed\u0060\n2. \u0060dotnet pack LLMs/CopilotLib/CopilotLib.csproj -c Release -o local-nuget-feed\u0060\n\nCheck that the CopilotLib nuspec depends on LLMLib 0.4.1. local-nuget-feed is git-ignored, so nothing is committed by this step.",
+          "complexity": "low",
+          "status": "todo",
+          "files": [
+            "local-nuget-feed"
+          ],
+          "dependsOn": [
+            "T2.1"
+          ],
+          "parallelWith": [
+            "T2.2"
+          ],
+          "acceptanceCriterionIds": [
+            "AC-04"
+          ]
+        }
+      ]
+    }
+  ],
+  "acceptanceCriteria": [
+    {
+      "id": "AC-01",
+      "description": "Given an ILLMService implementation that does not override GetSessionLogDirectory, when it is called, then it returns null and existing implementers compile unchanged.",
+      "tests": [
+        {
+          "id": "AT-01.1",
+          "kind": "integration",
+          "description": "Build the whole solution. No implementation other than CopilotService overrides the member.",
+          "howToRun": "dotnet build GenericLibs.Net.slnx -c Release",
+          "expectedResult": "The build succeeds with no new warnings."
+        }
+      ]
+    },
+    {
+      "id": "AC-02",
+      "description": "Given a CopilotService, when GetSessionLogDirectory is called with an existing session id, then it returns \u0060\u003CBaseDirectory\u003E/session-state/\u003Cid\u003E\u0060. With an unknown id or one that would escape session-state, it returns null.",
+      "tests": [
+        {
+          "id": "AT-02.1",
+          "kind": "unit",
+          "description": "Run the session log directory tests.",
+          "howToRun": "dotnet test LLMs/CopilotLib.Tests --filter \u0022FullyQualifiedName~CopilotSessionLogDirectoryTests\u0022",
+          "expectedResult": "All cases pass: an existing folder returns its full path; unknown and traversal ids return null."
+        }
+      ]
+    },
+    {
+      "id": "AC-03",
+      "description": "Given the existing consumers and tests, when the new member is added, then streaming, usage and session behaviors are unchanged.",
+      "tests": [
+        {
+          "id": "AT-03.1",
+          "kind": "unit",
+          "description": "Run the whole CopilotLib test project.",
+          "howToRun": "dotnet test LLMs/CopilotLib.Tests",
+          "expectedResult": "All tests pass. Integration tests that need a token may be skipped as before."
+        }
+      ]
+    },
+    {
+      "id": "AC-04",
+      "description": "Given the local feed, when CodeAssistant restores, then Neph.GenericLibs.Net.LLMLib 0.4.1 and Neph.GenericLibs.Net.CopilotLib 0.7.1 (depending on LLMLib \u003E= 0.4.1) are available.",
+      "tests": [
+        {
+          "id": "AT-04.1",
+          "kind": "manual",
+          "description": "List the local feed and look at the CopilotLib nuspec.",
+          "howToRun": "Get-ChildItem local-nuget-feed\\Neph.GenericLibs.Net.LLMLib.0.4.1.nupkg, local-nuget-feed\\Neph.GenericLibs.Net.CopilotLib.0.7.1.nupkg; open the CopilotLib .nupkg (zip) and read its .nuspec",
+          "expectedResult": "Both packages exist, and the CopilotLib nuspec lists Neph.GenericLibs.Net.LLMLib 0.4.1 as a dependency."
+        }
+      ]
+    }
+  ],
+  "relevantFiles": [
+    {
+      "path": "LLMs/LLMLib/ILLMService.cs",
+      "change": "modify",
+      "purpose": "Add the default-implemented GetSessionLogDirectory."
+    },
+    {
+      "path": "LLMs/LLMLib/LLMLib.csproj",
+      "change": "modify",
+      "purpose": "Bump the version to 0.4.1."
+    },
+    {
+      "path": "Directory.Packages.props",
+      "change": "modify",
+      "purpose": "Point LLMLib to 0.4.1 for CopilotLib."
+    },
+    {
+      "path": "LLMs/CopilotLib/CopilotService.cs",
+      "change": "modify",
+      "purpose": "Implement the session-state folder lookup."
+    },
+    {
+      "path": "LLMs/CopilotLib/CopilotLib.csproj",
+      "change": "modify",
+      "purpose": "Bump the version to 0.7.1."
+    },
+    {
+      "path": "LLMs/CopilotLib.Tests/CopilotSessionLogDirectoryTests.cs",
+      "change": "create",
+      "purpose": "Unit tests for path resolution and traversal rejection."
+    },
+    {
+      "path": "LLMs/CopilotLib.Tests/CopilotLib.Tests.csproj",
+      "change": "reference",
+      "purpose": "Test project; already has InternalsVisibleTo access."
+    },
+    {
+      "path": "Plans/20261130-stream-reasoning-and-tool-activity-from-copilot.plan.md",
+      "change": "reference",
+      "purpose": "Precedent for the version bump and packing order."
+    }
+  ],
+  "decisions": [
+    "Default interface member returning null, so other providers and test fakes are unaffected: an additive, non-breaking change.",
+    "Versions: LLMLib 0.4.0 \u2192 0.4.1 and CopilotLib 0.7.0 \u2192 0.7.1 (patch digit for non-breaking changes, per the user\u0027s rule).",
+    "The path is computed from the known BaseDirectory, not queried from the runtime. Only existing folders are returned, and ids are validated against path traversal."
+  ],
+  "outOfScope": [
+    "Parsing or summarizing the session events (CodeAssistant\u0027s report agent reads the raw files).",
+    "OpenAILib support.",
+    "Publishing to nuget.org (manual workflow_dispatch workflows)."
+  ],
+  "furtherConsiderations": [
+    "Before tagging a CodeAssistant release that uses these versions, run publish-llmlib-nuget and then publish-copilotlib-nuget. CodeAssistant\u0027s CI restores from nuget.org.",
+    "If a future Copilot SDK exposes the session-state path itself, use that instead of the computed path."
+  ],
+  "costs": {
+    "planning": {
+      "total": 3.4459970,
+      "phases": [
+        {
+          "phase": "discovery",
+          "cost": 1.5224392
+        },
+        {
+          "phase": "alignment",
+          "cost": 0.3429838
+        },
+        {
+          "phase": "design",
+          "cost": 1.5805740
+        },
+        {
+          "phase": "refinement",
+          "cost": 0
+        }
+      ],
+      "model": "claude-opus-5.5",
+      "reasoningEffort": "high",
+      "shared": true,
+      "sharedWith": [
+        "D:\\dev\\CodeAssistant"
+      ],
+      "completedAt": "2026-12-01T10:02:20.3917213+01:00"
+    },
+    "implementation": []
+  }
+}
