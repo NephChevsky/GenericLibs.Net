@@ -20,7 +20,7 @@
           "title": "Add GetSessionLogDirectory to ILLMService",
           "description": "In LLMs/LLMLib/ILLMService.cs, add a default interface member: \u0060string? GetSessionLogDirectory(string sessionId) =\u003E null;\u0060. Its XML doc: \u0027Absolute path of the directory where the provider stores this session\u0027s logs (events, transcripts), or null when the provider does not keep logs on disk or the session has none. Callers must treat the content as untrusted data.\u0027 Bump \u0060\u003CVersion\u003E\u0060 in LLMs/LLMLib/LLMLib.csproj from 0.4.0 to 0.4.1. In Directory.Packages.props, set Neph.GenericLibs.Net.LLMLib to 0.4.1.",
           "complexity": "low",
-          "status": "todo",
+          "status": "done",
           "files": [
             "LLMs/LLMLib/ILLMService.cs",
             "LLMs/LLMLib/LLMLib.csproj",
@@ -242,6 +242,43 @@
       ],
       "completedAt": "2026-12-01T10:02:20.3917213+01:00"
     },
-    "implementation": []
+    "implementation": [
+      {
+        "startedAt": "2026-12-01T09:04:17.4116217+00:00",
+        "finishedAt": null,
+        "outcome": "inProgress",
+        "total": 0.2524719,
+        "sessions": [
+          {
+            "agentId": "orchestrator",
+            "role": "orchestrator",
+            "taskIds": [],
+            "model": "claude-opus-5.5",
+            "reasoningEffort": "high",
+            "cost": 0.0843516
+          },
+          {
+            "agentId": "impl-1",
+            "role": "implementer",
+            "taskIds": [
+              "T1.1"
+            ],
+            "model": "claude-sonnet-5.5",
+            "reasoningEffort": "medium",
+            "cost": 0.1244811
+          },
+          {
+            "agentId": "review-2",
+            "role": "reviewer",
+            "taskIds": [
+              "T1.1"
+            ],
+            "model": "claude-sonnet-5.5",
+            "reasoningEffort": "medium",
+            "cost": 0.0436392
+          }
+        ]
+      }
+    ]
   }
 }

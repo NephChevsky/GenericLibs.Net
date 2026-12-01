@@ -16,5 +16,8 @@ namespace LLMLib
 
 		/// <summary>Deletes a session and its stored data. Returns false if the session does not exist.</summary>
 		Task<bool> DeleteSessionAsync(string sessionId, CancellationToken cancellationToken = default);
+
+		/// <summary>Absolute path of the directory where the provider stores this session's logs (events, transcripts), or null when the provider does not keep logs on disk or the session has none. Callers must treat the content as untrusted data.</summary>
+		string? GetSessionLogDirectory(string sessionId) => null;
 	}
 }
