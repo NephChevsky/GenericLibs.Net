@@ -17,6 +17,7 @@ namespace CopilotLib
 		private readonly string _defaultModel;
 		private readonly SemaphoreSlim _startLock = new(1, 1);
 		private readonly string _workingDirectory;
+		private readonly string _baseDirectory;
 		private volatile bool _started;
 
 		public CopilotService(IConfiguration configuration, ILogger<CopilotService> logger, CopilotOptions? copilotOptions = null)
@@ -25,6 +26,7 @@ namespace CopilotLib
 			_defaultModel = "claude-sonnet-5.5";
 
 			string baseDirectory = Path.Combine(AppContext.BaseDirectory, "Copilot");
+			_baseDirectory = baseDirectory;
 			Directory.CreateDirectory(baseDirectory);
 
 			// By default an empty directory so the runtime does not inherit the host project folder as its working context.
@@ -39,6 +41,29 @@ namespace CopilotLib
 			}
 
 			_client = new CopilotClient(options);
+		}
+
+		public string? GetSessionLogDirectory(string sessionId) => ResolveSessionLogDirectory(_baseDirectory, sessionId);
+
+		internal static string? ResolveSessionLogDirectory(string baseDirectory, string sessionId)
+		{
+			if (string.IsNullOrWhiteSpace(sessionId)
+				|| sessionId is "." or ".."
+				|| sessionId.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0
+				|| sessionId.Contains('/') || sessionId.Contains('\\'))
+			{
+				return null;
+			}
+
+			string root = Path.GetFullPath(Path.Combine(baseDirectory, "session-state"));
+			string full = Path.GetFullPath(Path.Combine(root, sessionId));
+			string prefix = root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+			if (!full.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) || full.IndexOf(Path.DirectorySeparatorChar, prefix.Length) >= 0)
+			{
+				return null;
+			}
+
+			return Directory.Exists(full) ? full : null;
 		}
 
 		public async Task<ILLMSession?> OpenSessionAsync(string sessionId, LLMSessionOptions? options = null, CancellationToken cancellationToken = default)

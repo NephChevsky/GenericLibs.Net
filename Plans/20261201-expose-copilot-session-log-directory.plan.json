@@ -44,7 +44,7 @@
           "title": "Implement GetSessionLogDirectory in CopilotService",
           "description": "In CopilotService:\n- Keep the computed \u0060baseDirectory\u0060 (\u0060AppContext.BaseDirectory/Copilot\u0060) in a private readonly field.\n- Add \u0060internal static string? ResolveSessionLogDirectory(string baseDirectory, string sessionId)\u0060. It returns null when sessionId is null or whitespace, contains invalid file-name characters or a directory separator, or is \u0060.\u0060 or \u0060..\u0060. Otherwise it combines \u0060baseDirectory/session-state/sessionId\u0060, checks that the resulting full path stays directly under \u0060baseDirectory/session-state\u0060 (the same separator/prefix check as elsewhere), and returns the full path only if \u0060Directory.Exists\u0060, else null.\n- Implement \u0060public string? GetSessionLogDirectory(string sessionId) =\u003E ResolveSessionLogDirectory(_baseDirectory, sessionId);\u0060.\n- Bump \u0060\u003CVersion\u003E\u0060 in CopilotLib.csproj from 0.7.0 to 0.7.1.",
           "complexity": "low",
-          "status": "todo",
+          "status": "done",
           "files": [
             "LLMs/CopilotLib/CopilotService.cs",
             "LLMs/CopilotLib/CopilotLib.csproj"
@@ -247,7 +247,7 @@
         "startedAt": "2026-12-01T09:04:17.4116217+00:00",
         "finishedAt": null,
         "outcome": "inProgress",
-        "total": 0.2524719,
+        "total": 0.4443191,
         "sessions": [
           {
             "agentId": "orchestrator",
@@ -255,7 +255,7 @@
             "taskIds": [],
             "model": "claude-opus-5.5",
             "reasoningEffort": "high",
-            "cost": 0.0843516
+            "cost": 0.1535090
           },
           {
             "agentId": "impl-1",
@@ -276,6 +276,26 @@
             "model": "claude-sonnet-5.5",
             "reasoningEffort": "medium",
             "cost": 0.0436392
+          },
+          {
+            "agentId": "impl-3",
+            "role": "implementer",
+            "taskIds": [
+              "T2.1"
+            ],
+            "model": "claude-sonnet-5.5",
+            "reasoningEffort": "medium",
+            "cost": 0.0941367
+          },
+          {
+            "agentId": "review-4",
+            "role": "reviewer",
+            "taskIds": [
+              "T2.1"
+            ],
+            "model": "claude-sonnet-5.5",
+            "reasoningEffort": "medium",
+            "cost": 0.0285531
           }
         ]
       }
