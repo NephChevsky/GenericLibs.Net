@@ -11,6 +11,7 @@ namespace CopilotLib.Tests
 		{
 			Directory.CreateDirectory(Path.Combine(_baseDirectory, "session-state", "abc"));
 			Directory.CreateDirectory(Path.Combine(_baseDirectory, "other"));
+			Directory.CreateDirectory(Path.Combine(_baseDirectory, "session-state", "a", "b"));
 		}
 
 		public void Dispose() => Directory.Delete(_baseDirectory, true);
@@ -31,6 +32,8 @@ namespace CopilotLib.Tests
 		[InlineData("../other")]
 		[InlineData("..\\other")]
 		[InlineData("abc/..")]
+		[InlineData("a/b")]
+		[InlineData("a\\b")]
 		public void UnknownOrEscapingIdReturnsNull(string id)
 		{
 			Assert.Null(CopilotService.ResolveSessionLogDirectory(_baseDirectory, id));
