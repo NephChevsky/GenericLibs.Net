@@ -103,6 +103,33 @@ namespace CopilotLib.Tests
 		}
 
 		[Fact]
+		public async Task FinalReasoningEmitsMissingSuffix()
+		{
+			using CopilotStreamEventHandler handler = new(new CopilotUsageTracker(0m), TimeSpan.FromMilliseconds(20));
+			handler.Handle(Event("assistant.reasoning_delta", "{\"reasoningId\":\"r1\",\"deltaContent\":\"Let\"}"));
+			handler.Handle(Event("assistant.reasoning_delta", "{\"reasoningId\":\"r1\",\"deltaContent\":\" me\"}"));
+			handler.Handle(Event("assistant.reasoning", "{\"reasoningId\":\"r1\",\"content\":\"Let me think\"}"));
+			handler.Handle(Event("session.idle", "{}"));
+			Assert.Equal(new LLMReasoningChunk("Let"), await handler.Reader.ReadAsync());
+			Assert.Equal(new LLMReasoningChunk(" me"), await handler.Reader.ReadAsync());
+			Assert.Equal(new LLMReasoningChunk(" think"), await handler.Reader.ReadAsync());
+			await handler.Reader.Completion.WaitAsync(TimeSpan.FromSeconds(2));
+			Assert.False(handler.Reader.TryRead(out _));
+		}
+
+		[Fact]
+		public async Task MismatchingFinalReasoningEmitsNothingExtra()
+		{
+			using CopilotStreamEventHandler handler = new(new CopilotUsageTracker(0m), TimeSpan.FromMilliseconds(20));
+			handler.Handle(Event("assistant.reasoning_delta", "{\"reasoningId\":\"r1\",\"deltaContent\":\"abc\"}"));
+			handler.Handle(Event("assistant.reasoning", "{\"reasoningId\":\"r1\",\"content\":\"xyz\"}"));
+			handler.Handle(Event("session.idle", "{}"));
+			Assert.Equal(new LLMReasoningChunk("abc"), await handler.Reader.ReadAsync());
+			await handler.Reader.Completion.WaitAsync(TimeSpan.FromSeconds(2));
+			Assert.False(handler.Reader.TryRead(out _));
+		}
+
+		[Fact]
 		public async Task ToolExecutionStartIsStreamed()
 		{
 			using CopilotStreamEventHandler handler = new(new CopilotUsageTracker(0m), TimeSpan.FromMilliseconds(20));

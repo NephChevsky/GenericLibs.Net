@@ -1,3 +1,4 @@
+using System.Text;
 using System.Threading.Channels;
 using GitHub.Copilot;
 using LLMLib.DTO;
@@ -12,7 +13,7 @@ namespace CopilotLib
 		private readonly TimeSpan _idleGracePeriod;
 		private readonly CancellationTokenSource _idleCancellation = new();
 		private readonly Channel<LLMStreamItem> _channel = Channel.CreateUnbounded<LLMStreamItem>();
-		private readonly HashSet<string> _streamedReasoningIds = [];
+		private readonly Dictionary<string, StringBuilder> _streamedReasoning = [];
 		private bool _idle;
 		private bool _completed;
 
@@ -49,15 +50,34 @@ namespace CopilotLib
 					case AssistantReasoningDeltaEvent reasoningDelta:
 						if (!string.IsNullOrEmpty(reasoningDelta.Data.DeltaContent))
 						{
-							_streamedReasoningIds.Add(reasoningDelta.Data.ReasoningId);
+							if (!_streamedReasoning.TryGetValue(reasoningDelta.Data.ReasoningId, out StringBuilder? builder))
+							{
+								builder = new StringBuilder();
+								_streamedReasoning[reasoningDelta.Data.ReasoningId] = builder;
+							}
+							builder.Append(reasoningDelta.Data.DeltaContent);
 							_channel.Writer.TryWrite(new LLMReasoningChunk(reasoningDelta.Data.DeltaContent));
 						}
 						break;
 					case AssistantReasoningEvent reasoning:
-						if (!_streamedReasoningIds.Contains(reasoning.Data.ReasoningId)
-							&& !string.IsNullOrWhiteSpace(reasoning.Data.Content))
+						// The final event may extend partially streamed text; emit only the missing suffix.
+						if (!_streamedReasoning.Remove(reasoning.Data.ReasoningId, out StringBuilder? streamedBuilder))
 						{
-							_channel.Writer.TryWrite(new LLMReasoningChunk(reasoning.Data.Content));
+							if (!string.IsNullOrWhiteSpace(reasoning.Data.Content))
+							{
+								_channel.Writer.TryWrite(new LLMReasoningChunk(reasoning.Data.Content));
+							}
+						}
+						else
+						{
+							string streamed = streamedBuilder.ToString();
+							string? content = reasoning.Data.Content;
+							if (content is not null
+								&& content.Length > streamed.Length
+								&& content.StartsWith(streamed, StringComparison.Ordinal))
+							{
+								_channel.Writer.TryWrite(new LLMReasoningChunk(content[streamed.Length..]));
+							}
 						}
 						break;
 					case ToolExecutionStartEvent toolStart:
