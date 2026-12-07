@@ -61,7 +61,7 @@
           "title": "Bump CopilotLib to 0.7.2, verify and pack",
           "description": "In LLMs/CopilotLib/CopilotLib.csproj, change \u0060\u003CVersion\u003E0.7.1\u003C/Version\u003E\u0060 to \u0060\u003CVersion\u003E0.7.2\u003C/Version\u003E\u0060. Run the full suite once with \u0060dotnet test GenericLibs.Net.slnx\u0060; integration tests that need a token may be skipped as before. Then pack into the local feed with \u0060dotnet pack LLMs/CopilotLib/CopilotLib.csproj -c Release -o local-nuget-feed\u0060, and check that \u0060local-nuget-feed/Neph.GenericLibs.Net.CopilotLib.0.7.2.nupkg\u0060 exists. The CodeAssistant plan (update to CopilotLib 0.7.2) depends on this package being present.",
           "complexity": "low",
-          "status": "todo",
+          "status": "done",
           "files": [
             "LLMs/CopilotLib/CopilotLib.csproj",
             "local-nuget-feed/Neph.GenericLibs.Net.CopilotLib.0.7.2.nupkg"
@@ -223,7 +223,7 @@
         "startedAt": "2026-12-07T11:07:37.3600442+00:00",
         "finishedAt": null,
         "outcome": "inProgress",
-        "total": 0.2940956,
+        "total": 0.3878961,
         "sessions": [
           {
             "agentId": "orchestrator",
@@ -231,7 +231,7 @@
             "taskIds": [],
             "model": "claude-opus-5.5",
             "reasoningEffort": "high",
-            "cost": 0.0821990,
+            "cost": 0.1117134,
             "sessionId": "518b294e-a37d-4c68-aed6-fa1c409d7d1c"
           },
           {
@@ -277,6 +277,28 @@
             "reasoningEffort": "medium",
             "cost": 0.0251060,
             "sessionId": "2ea8644d-be7c-4cb0-951e-cc785d4d63f8"
+          },
+          {
+            "agentId": "impl-5",
+            "role": "implementer",
+            "taskIds": [
+              "T2.1"
+            ],
+            "model": "claude-sonnet-5.5",
+            "reasoningEffort": "medium",
+            "cost": 0.0390522,
+            "sessionId": "92826f94-c2fa-4a55-9323-28a031860e16"
+          },
+          {
+            "agentId": "review-6",
+            "role": "reviewer",
+            "taskIds": [
+              "T2.1"
+            ],
+            "model": "claude-sonnet-5.5",
+            "reasoningEffort": "medium",
+            "cost": 0.0252339,
+            "sessionId": "93a30495-2994-4a00-8dc6-4c33d5367453"
           }
         ]
       }
