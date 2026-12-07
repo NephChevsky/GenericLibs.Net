@@ -19,7 +19,7 @@
           "title": "Catch, log and return tool exceptions in the tool wrapper",
           "description": "In LLMs/CopilotLib/CopilotService.cs, turn the nested \u0060private sealed class OverridingTool\u0060 into \u0060internal sealed class OverridingTool\u0060 (still nested, or moved to its own internal file in the same namespace, whichever is cleaner). Keep its current AdditionalProperties \u0060is_override\u0060 logic.\n- Add constructor parameters \u0060ILogger logger\u0060 and \u0060string sessionId\u0060, and store them.\n- Override \u0060protected override async ValueTask\u003Cobject?\u003E InvokeCoreAsync(AIFunctionArguments arguments, CancellationToken cancellationToken)\u0060 as follows:\n  - \u0060try { return await base.InvokeCoreAsync(arguments, cancellationToken); }\u0060\n  - \u0060catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }\u0060\n  - \u0060catch (Exception ex) { _logger.LogError(ex, \u0022Tool {ToolName} failed in Copilot session {SessionId}\u0022, Name, _sessionId); return FormatError(Name, ex); }\u0060\n- Add \u0060internal static string FormatError(string toolName, Exception ex)\u0060. It returns \u0060Error: tool \u0027\u003CtoolName\u003E\u0027 failed: \u003Cex.GetType().Name\u003E: \u003Cex.Message\u003E\u0060, followed by \u0060 ---\u003E \u003CType\u003E: \u003CMessage\u003E\u0060 for each InnerException in the chain (cap the chain at about 5 levels). For an AggregateException, use its inner exceptions through the InnerException chain; Flatten is not needed. Never include stack traces.\n- In GetSessionAsync, create the wrapper as \u0060new OverridingTool(t, _logger, sessionId)\u0060. This covers both create and resume.\n- Update the class\u0027s XML doc comment to say it also turns exceptions into text results, because the SDK otherwise reports a generic \u0022Tool execution failed\u0022.\n- Verify the project builds with \u0060dotnet build LLMs/CopilotLib/CopilotLib.csproj\u0060.",
           "complexity": "medium",
-          "status": "todo",
+          "status": "done",
           "files": [
             "LLMs/CopilotLib/CopilotService.cs"
           ],
@@ -36,7 +36,7 @@
           "title": "Unit tests for the tool wrapper",
           "description": "Create LLMs/CopilotLib.Tests/CopilotToolFailureTests.cs (xunit, tabs, block-scoped namespace CopilotLib.Tests). Add a small capturing ILogger test double that records the log level, message and exception. Build tools with \u0060AIFunctionFactory.Create(...)\u0060 and wrap them in \u0060new CopilotService.OverridingTool(inner, logger, \u0022session-1\u0022)\u0060, or in the internal class if it was moved. Cases:\n1. A tool that throws \u0060InvalidOperationException(\u0022boom\u0022)\u0060: InvokeAsync returns a string containing \u0060invalid_tool\u0060, \u0060InvalidOperationException\u0060 and \u0060boom\u0060. The logger got exactly one Error entry whose exception is the thrown one and whose message contains the tool name and \u0060session-1\u0060.\n2. A tool that throws an exception with an inner exception: the returned text contains both messages.\n3. A tool that returns normally: the result is unchanged and nothing is logged.\n4. A tool that observes the cancellation token, called with an already-cancelled token: it throws OperationCanceledException and nothing is logged.\n5. The wrapper still exposes \u0060AdditionalProperties[\u0022is_override\u0022] == true\u0060.\nRun \u0060dotnet test LLMs/CopilotLib.Tests --filter \u0022FullyQualifiedName~CopilotToolFailureTests\u0022\u0060.",
           "complexity": "low",
-          "status": "todo",
+          "status": "done",
           "files": [
             "LLMs/CopilotLib.Tests/CopilotToolFailureTests.cs"
           ],
@@ -61,7 +61,7 @@
           "title": "Bump CopilotLib to 0.7.2, verify and pack",
           "description": "In LLMs/CopilotLib/CopilotLib.csproj, change \u0060\u003CVersion\u003E0.7.1\u003C/Version\u003E\u0060 to \u0060\u003CVersion\u003E0.7.2\u003C/Version\u003E\u0060. Run the full suite once with \u0060dotnet test GenericLibs.Net.slnx\u0060; integration tests that need a token may be skipped as before. Then pack into the local feed with \u0060dotnet pack LLMs/CopilotLib/CopilotLib.csproj -c Release -o local-nuget-feed\u0060, and check that \u0060local-nuget-feed/Neph.GenericLibs.Net.CopilotLib.0.7.2.nupkg\u0060 exists. The CodeAssistant plan (update to CopilotLib 0.7.2) depends on this package being present.",
           "complexity": "low",
-          "status": "todo",
+          "status": "done",
           "files": [
             "LLMs/CopilotLib/CopilotLib.csproj",
             "local-nuget-feed/Neph.GenericLibs.Net.CopilotLib.0.7.2.nupkg"
@@ -218,6 +218,99 @@
       "completedAt": "2026-12-07T12:07:19.8968788+01:00",
       "sessionId": "86c0a411-d336-4997-9b4b-2471a2c1d80c"
     },
-    "implementation": []
+    "implementation": [
+      {
+        "startedAt": "2026-12-07T11:07:37.3600442+00:00",
+        "finishedAt": "2026-12-07T12:24:25.1602281+01:00",
+        "outcome": "completed",
+        "total": 1.1099101,
+        "sessions": [
+          {
+            "agentId": "orchestrator",
+            "role": "orchestrator",
+            "taskIds": [],
+            "model": "claude-opus-5.5",
+            "reasoningEffort": "high",
+            "cost": 0.1369690,
+            "sessionId": "518b294e-a37d-4c68-aed6-fa1c409d7d1c"
+          },
+          {
+            "agentId": "impl-1",
+            "role": "implementer",
+            "taskIds": [
+              "T1.1"
+            ],
+            "model": "claude-sonnet-5.5",
+            "reasoningEffort": "medium",
+            "cost": 0.0803935,
+            "sessionId": "7a144a41-51b3-4b1a-b409-1d9acb3cb860"
+          },
+          {
+            "agentId": "review-2",
+            "role": "reviewer",
+            "taskIds": [
+              "T1.1"
+            ],
+            "model": "claude-sonnet-5.5",
+            "reasoningEffort": "medium",
+            "cost": 0.0398851,
+            "sessionId": "89001795-74e3-4604-b56b-9e1345315984"
+          },
+          {
+            "agentId": "impl-3",
+            "role": "implementer",
+            "taskIds": [
+              "T1.2"
+            ],
+            "model": "claude-sonnet-5.5",
+            "reasoningEffort": "medium",
+            "cost": 0.0665120,
+            "sessionId": "1c575524-a18e-4c56-804e-8b96e164baab"
+          },
+          {
+            "agentId": "review-4",
+            "role": "reviewer",
+            "taskIds": [
+              "T1.2"
+            ],
+            "model": "claude-sonnet-5.5",
+            "reasoningEffort": "medium",
+            "cost": 0.0251060,
+            "sessionId": "2ea8644d-be7c-4cb0-951e-cc785d4d63f8"
+          },
+          {
+            "agentId": "impl-5",
+            "role": "implementer",
+            "taskIds": [
+              "T2.1"
+            ],
+            "model": "claude-sonnet-5.5",
+            "reasoningEffort": "medium",
+            "cost": 0.0390522,
+            "sessionId": "92826f94-c2fa-4a55-9323-28a031860e16"
+          },
+          {
+            "agentId": "review-6",
+            "role": "reviewer",
+            "taskIds": [
+              "T2.1"
+            ],
+            "model": "claude-sonnet-5.5",
+            "reasoningEffort": "medium",
+            "cost": 0.0252339,
+            "sessionId": "93a30495-2994-4a00-8dc6-4c33d5367453"
+          },
+          {
+            "agentId": "report-7",
+            "role": "reporter",
+            "taskIds": [],
+            "model": "claude-opus-5.5",
+            "reasoningEffort": "high",
+            "cost": 0.6967584,
+            "sessionId": "2db6364d-36c3-408e-ba31-495ac88c73b9"
+          }
+        ]
+      }
+    ]
   }
 }
