@@ -19,7 +19,7 @@
           "title": "Catch, log and return tool exceptions in the tool wrapper",
           "description": "In LLMs/CopilotLib/CopilotService.cs, turn the nested \u0060private sealed class OverridingTool\u0060 into \u0060internal sealed class OverridingTool\u0060 (still nested, or moved to its own internal file in the same namespace, whichever is cleaner). Keep its current AdditionalProperties \u0060is_override\u0060 logic.\n- Add constructor parameters \u0060ILogger logger\u0060 and \u0060string sessionId\u0060, and store them.\n- Override \u0060protected override async ValueTask\u003Cobject?\u003E InvokeCoreAsync(AIFunctionArguments arguments, CancellationToken cancellationToken)\u0060 as follows:\n  - \u0060try { return await base.InvokeCoreAsync(arguments, cancellationToken); }\u0060\n  - \u0060catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }\u0060\n  - \u0060catch (Exception ex) { _logger.LogError(ex, \u0022Tool {ToolName} failed in Copilot session {SessionId}\u0022, Name, _sessionId); return FormatError(Name, ex); }\u0060\n- Add \u0060internal static string FormatError(string toolName, Exception ex)\u0060. It returns \u0060Error: tool \u0027\u003CtoolName\u003E\u0027 failed: \u003Cex.GetType().Name\u003E: \u003Cex.Message\u003E\u0060, followed by \u0060 ---\u003E \u003CType\u003E: \u003CMessage\u003E\u0060 for each InnerException in the chain (cap the chain at about 5 levels). For an AggregateException, use its inner exceptions through the InnerException chain; Flatten is not needed. Never include stack traces.\n- In GetSessionAsync, create the wrapper as \u0060new OverridingTool(t, _logger, sessionId)\u0060. This covers both create and resume.\n- Update the class\u0027s XML doc comment to say it also turns exceptions into text results, because the SDK otherwise reports a generic \u0022Tool execution failed\u0022.\n- Verify the project builds with \u0060dotnet build LLMs/CopilotLib/CopilotLib.csproj\u0060.",
           "complexity": "medium",
-          "status": "todo",
+          "status": "done",
           "files": [
             "LLMs/CopilotLib/CopilotService.cs"
           ],
@@ -218,6 +218,46 @@
       "completedAt": "2026-12-07T12:07:19.8968788+01:00",
       "sessionId": "86c0a411-d336-4997-9b4b-2471a2c1d80c"
     },
-    "implementation": []
+    "implementation": [
+      {
+        "startedAt": "2026-12-07T11:07:37.3600442+00:00",
+        "finishedAt": null,
+        "outcome": "inProgress",
+        "total": 0.1881532,
+        "sessions": [
+          {
+            "agentId": "orchestrator",
+            "role": "orchestrator",
+            "taskIds": [],
+            "model": "claude-opus-5.5",
+            "reasoningEffort": "high",
+            "cost": 0.0678746,
+            "sessionId": "518b294e-a37d-4c68-aed6-fa1c409d7d1c"
+          },
+          {
+            "agentId": "impl-1",
+            "role": "implementer",
+            "taskIds": [
+              "T1.1"
+            ],
+            "model": "claude-sonnet-5.5",
+            "reasoningEffort": "medium",
+            "cost": 0.0803935,
+            "sessionId": "7a144a41-51b3-4b1a-b409-1d9acb3cb860"
+          },
+          {
+            "agentId": "review-2",
+            "role": "reviewer",
+            "taskIds": [
+              "T1.1"
+            ],
+            "model": "claude-sonnet-5.5",
+            "reasoningEffort": "medium",
+            "cost": 0.0398851,
+            "sessionId": "89001795-74e3-4604-b56b-9e1345315984"
+          }
+        ]
+      }
+    ]
   }
 }
