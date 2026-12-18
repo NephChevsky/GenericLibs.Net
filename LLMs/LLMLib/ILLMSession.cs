@@ -11,6 +11,9 @@ namespace LLMLib
 		/// <summary>Reasoning effort requested from the model (e.g. "low", "medium", "high"). Provider default when null.</summary>
 		public string? ReasoningEffort { get; init; }
 		public IReadOnlyList<AIFunction>? Tools { get; init; }
+
+		/// <summary>MCP servers to attach to the session. The provider may ignore this. The tools of these servers run without approval.</summary>
+		public IReadOnlyList<LLMMcpServer>? McpServers { get; init; }
 	}
 
 	/// <summary>A live conversation with an LLM. Obtain it via <see cref="ILLMService.CreateSessionAsync"/> or <see cref="ILLMService.OpenSessionAsync"/>. Dispose it when done.</summary>
