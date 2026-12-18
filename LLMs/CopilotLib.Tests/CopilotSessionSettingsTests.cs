@@ -113,6 +113,24 @@ namespace CopilotLib.Tests
 			new[] { new LLMMcpServer { Name = "docs", Type = LLMMcpServerType.Http, Url = "ftp://example.com/mcp" } },
 		};
 
+		[Fact]
+		public void NonPositiveTimeout_Throws()
+		{
+			LLMMcpServer server = new() { Name = "docs", Command = "node", Timeout = TimeSpan.Zero };
+
+			Assert.ThrowsAny<ArgumentException>(() => Build(null, [server]));
+		}
+
+		[Fact]
+		public void NullServers_BehaveLikeNoServers()
+		{
+			CopilotSessionToolSettings settings = Build(null, null);
+
+			Assert.Null(settings.McpServers);
+			Assert.Empty(settings.AvailableTools);
+			Assert.Equal(["builtin:*"], settings.ExcludedTools);
+		}
+
 		[Theory]
 		[MemberData(nameof(InvalidServers))]
 		public void InvalidServers_Throw(LLMMcpServer[] servers)
