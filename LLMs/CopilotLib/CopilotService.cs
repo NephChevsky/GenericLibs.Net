@@ -75,7 +75,7 @@ namespace CopilotLib
 				return null;
 			}
 
-			CopilotSession session = await GetSessionAsync(options?.SystemMessage, options?.Model, options?.ReasoningEffort, sessionId, true, options?.Tools, false, cancellationToken);
+			CopilotSession session = await GetSessionAsync(options?.SystemMessage, options?.Model, options?.ReasoningEffort, sessionId, true, options?.Tools, options?.McpServers, false, cancellationToken);
 			try
 			{
 				// assistant.usage is ephemeral; session metrics restore the reported subtotal, which may omit unavailable billing.
@@ -94,7 +94,7 @@ namespace CopilotLib
 		public async Task<ILLMSession> CreateSessionAsync(LLMSessionOptions? options = null, CancellationToken cancellationToken = default)
 		{
 			string sessionId = Guid.NewGuid().ToString();
-			CopilotSession session = await GetSessionAsync(options?.SystemMessage, options?.Model, options?.ReasoningEffort, sessionId, true, options?.Tools, true, cancellationToken);
+			CopilotSession session = await GetSessionAsync(options?.SystemMessage, options?.Model, options?.ReasoningEffort, sessionId, true, options?.Tools, options?.McpServers, true, cancellationToken);
 			_logger.LogInformation("Created Copilot session {SessionId}", sessionId);
 			return new CopilotLLMSession(session, sessionId, 0m);
 		}
@@ -132,7 +132,7 @@ namespace CopilotLib
 			return result;
 		}
 
-		private async Task<CopilotSession> GetSessionAsync(string? systemMessage, string? model, string? reasoningEffort, string sessionId, bool streaming, IReadOnlyList<AIFunction>? tools, bool create, CancellationToken cancellationToken)
+		private async Task<CopilotSession> GetSessionAsync(string? systemMessage, string? model, string? reasoningEffort, string sessionId, bool streaming, IReadOnlyList<AIFunction>? tools, IReadOnlyList<LLMMcpServer>? mcpServers, bool create, CancellationToken cancellationToken)
 		{
 			await EnsureStartedAsync(cancellationToken);
 
@@ -141,19 +141,15 @@ namespace CopilotLib
 			// custom tools are allowed by their source-qualified name and every built-in is excluded.
 			// The runtime still handles some names itself (read_file, grep_search...) even when excluded,
 			// so every custom tool is also marked as an override to make the runtime dispatch it to the caller.
-			List<AIFunctionDeclaration> customTools = tools is null ? [] : [.. tools.Select(t => new OverridingTool(t, _logger, sessionId))];
-			HashSet<string> customToolNames = [.. customTools.Select(t => t.Name)];
-			List<string> availableTools = [.. customToolNames.Select(name => "custom:" + name)];
-			List<string> excludedTools = ["builtin:*"];
+			CopilotSessionToolSettings settings = CopilotSessionSettings.Build(tools, mcpServers, _logger, sessionId);
+			if (settings.McpServers is { Count: > 0 })
+			{
+				_logger.LogInformation("Copilot session {SessionId} configured with MCP servers: {McpServers}", sessionId, string.Join(", ", settings.McpServers.Keys));
+			}
 
 			SystemMessageConfig? system = string.IsNullOrWhiteSpace(systemMessage)
 				? null
 				: new SystemMessageConfig { Mode = SystemMessageMode.Append, Content = systemMessage };
-
-			Func<PermissionRequest, PermissionInvocation, Task<PermissionDecision>> deny = (request, invocation) =>
-				request is PermissionRequestCustomTool custom && customToolNames.Contains(custom.ToolName)
-					? PermissionHandler.ApproveAll(request, invocation)
-					: Task.FromResult<PermissionDecision>(PermissionDecision.Reject("Tool use is not allowed"));
 
 			if (!create)
 			{
@@ -165,10 +161,11 @@ namespace CopilotLib
 					Streaming = streaming,
 					SystemMessage = system,
 					WorkingDirectory = _workingDirectory,
-					Tools = customTools,
-					AvailableTools = availableTools,
-					ExcludedTools = excludedTools,
-					OnPermissionRequest = deny,
+					Tools = settings.CustomTools,
+					AvailableTools = settings.AvailableTools,
+					ExcludedTools = settings.ExcludedTools,
+					McpServers = settings.McpServers,
+					OnPermissionRequest = settings.OnPermissionRequest,
 				}, cancellationToken);
 			}
 
@@ -180,10 +177,11 @@ namespace CopilotLib
 				Streaming = streaming,
 				SystemMessage = system,
 				WorkingDirectory = _workingDirectory,
-				Tools = customTools,
-				AvailableTools = availableTools,
-				ExcludedTools = excludedTools,
-				OnPermissionRequest = deny,
+				Tools = settings.CustomTools,
+				AvailableTools = settings.AvailableTools,
+				ExcludedTools = settings.ExcludedTools,
+				McpServers = settings.McpServers,
+				OnPermissionRequest = settings.OnPermissionRequest,
 			}, cancellationToken);
 		}
 
